@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Focus Clock Widget</title>
+<style>
+:root{ --on:#f3f0e8; --glow:rgba(243,240,232,.55);
+--ff:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+--mono:"SF Mono",Menlo,Consolas,monospace; --depth:3.6rem }
+html[data-theme="red"]{--on:#ff3b2f;--glow:rgba(255,40,20,.6)}
+html[data-theme="amber"]{--on:#ffa726;--glow:rgba(255,150,20,.55)}
+html[data-theme="green"]{--on:#3ee06a;--glow:rgba(40,220,90,.5)}
+html[data-theme="blue"]{--on:#4aa3ff;--glow:rgba(40,140,255,.55)}
+*{box-sizing:border-box;margin:0;padding:0}
+html{font-size:calc(100vw / 48);background:transparent}
+body{height:100vh;overflow:hidden;background:transparent;font-family:var(--ff);user-select:none;-webkit-user-select:none;color:#d6d6d6}
+html.preview{background:#c9c9c4}
+.scene{position:relative;height:25rem;perspective:110rem;display:flex;align-items:center;justify-content:center}
+.clock{position:relative;width:42rem;height:17rem;transform-style:preserve-3d;transform:rotateY(12deg) rotateX(-9deg)}
+.slab{position:absolute;inset:0;border-radius:8.5rem;background:#141414}
+.slab.edge{background:linear-gradient(180deg,#2a2a2a,#121212 30%,#0a0a0a)}
+.face{position:absolute;inset:0;border-radius:8.5rem;transform:translateZ(.01rem);
+background:radial-gradient(120% 140% at 25% 0%,#353535 0%,#1a1a1a 38%,#0c0c0c 75%);
+box-shadow:inset 0 .25rem .2rem rgba(255,255,255,.14),inset 0 -.4rem .8rem rgba(0,0,0,.7)}
+.screen{position:absolute;inset:2.1rem 2.9rem;border-radius:6.5rem;overflow:hidden;
+background:radial-gradient(90% 120% at 50% 40%,#0a0a0a,#020202 70%);
+box-shadow:inset 0 .35rem 1rem rgba(0,0,0,.95),0 0 0 .15rem #050505,0 .1rem .2rem .15rem rgba(255,255,255,.05);
+display:grid;grid-template-columns:4.6rem 1fr 4.2rem;align-items:center;padding:0 2.2rem 0 2.6rem}
+.screen::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+background:linear-gradient(172deg,rgba(255,255,255,.09) 0%,rgba(255,255,255,.025) 28%,transparent 42%)}
+.ind{font:700 1.05rem/1 var(--ff);letter-spacing:.06rem;color:var(--on);opacity:.07;white-space:nowrap}
+.ind.on{opacity:1;text-shadow:0 0 .5rem var(--glow)}
+.left{display:flex;flex-direction:column;gap:.75rem;justify-content:center}
+.dots{display:flex;gap:.35rem}
+.dots i{width:.55rem;height:.55rem;border-radius:50%;background:var(--on);opacity:.1}
+.dots i.on{opacity:1;box-shadow:0 0 .4rem var(--glow)}
+.right{display:flex;flex-direction:column;align-items:flex-start;gap:.5rem}
+.mini{display:flex;gap:.2rem;height:2.4rem}
+.mini svg{height:100%;width:auto}
+.digits{display:flex;align-items:center;justify-content:center;gap:.45rem}
+.digits svg.d{height:6.8rem;width:auto;overflow:visible}
+.seg{fill:var(--on);opacity:.04}
+.seg.on{opacity:1;filter:url(#glow)}
+.colon{display:flex;flex-direction:column;gap:1.7rem;padding:0 .1rem}
+.colon i{width:.85rem;height:.85rem;border-radius:50%;background:var(--on);box-shadow:0 0 .5rem var(--glow);transform:skewX(-6deg)}
+.blink .colon i{animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:.1;box-shadow:none}}
+.flash .digits,.flash .mini{animation:flash .5s steps(2) infinite}
+@keyframes flash{50%{opacity:.12}}
+.bar{position:absolute;left:50%;bottom:1.25rem;width:15rem;height:.22rem;transform:translateX(-50%);border-radius:1rem;background:rgba(255,255,255,.06);overflow:hidden;opacity:0}
+.bar.show{opacity:1}
+.bar b{display:block;height:100%;width:0;background:var(--on);box-shadow:0 0 .5rem var(--glow)}
+.knob{position:absolute;bottom:calc(100% - .2rem);right:6.2rem;width:3.6rem;height:2.6rem;transform:translateZ(calc(var(--depth) / -2));cursor:pointer}
+.knob .side{position:absolute;left:0;right:0;bottom:0;height:2rem;border-radius:0 0 .6rem .6rem/0 0 .35rem .35rem;
+background:repeating-linear-gradient(90deg,#191919 0 .16rem,#383838 .16rem .3rem);background-position:var(--kp,0) 0;
+box-shadow:inset .6rem 0 .6rem rgba(0,0,0,.7),inset -.4rem 0 .5rem rgba(0,0,0,.8)}
+.knob .cap{position:absolute;left:0;right:0;top:0;height:1.25rem;border-radius:50%;
+background:repeating-radial-gradient(circle,#2c2c2c 0 .08rem,#1f1f1f .08rem .2rem);box-shadow:inset 0 .12rem .12rem rgba(255,255,255,.2)}
+.knob .cap::after{content:"";position:absolute;inset:30% 40%;border-radius:50%;background:var(--on);opacity:0;box-shadow:0 0 .5rem var(--glow)}
+.running .knob .cap::after{opacity:.9}
+.knob:hover .cap{filter:brightness(1.4)}
+.foot{position:absolute;bottom:-.35rem;width:3.4rem;height:.6rem;border-radius:0 0 .4rem .4rem;background:#0a0a0a;transform:translateZ(-1.8rem)}
+.shadow{position:absolute;left:4%;right:4%;bottom:-1.9rem;height:3rem;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.4),transparent);transform:translateZ(-1.8rem)}
+.panel{position:absolute;left:2.4rem;right:2.4rem;top:24.6rem;height:16rem;border-radius:1.6rem;background:#121212;border:1px solid #262626;
+box-shadow:0 1rem 2rem -1rem rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.06);padding:1rem 1.2rem;display:flex;flex-direction:column;gap:.9rem}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);background:#0a0a0a;border:1px solid #232323;border-radius:1rem;padding:.25rem;gap:.25rem}
+.tabs button{border:0;background:transparent;color:#8a8a8a;font:600 1.15rem/1 var(--ff);padding:.75rem 0;border-radius:.75rem;cursor:pointer}
+.tabs button:hover{color:#ddd}
+.tabs button.on{background:#262626;color:var(--on)}
+.row{display:flex;align-items:center;gap:.7rem}
+.btn{border:1px solid #2c2c2c;background:#1b1b1b;color:#d6d6d6;font:600 1.2rem/1 var(--ff);padding:.85rem 1.2rem;border-radius:.9rem;cursor:pointer;white-space:nowrap}
+.btn:hover{background:#242424;border-color:#3a3a3a}
+.btn:active{transform:translateY(1px)}
+.btn.go{flex:1;background:var(--on);border-color:transparent;color:#0b0b0b;font-weight:700}
+.btn.go:hover{filter:brightness(1.08)}
+.btn.small{padding:.6rem .85rem;font-size:1.05rem}
+.btn[disabled]{opacity:.35;pointer-events:none}
+.lbl{font-size:1.05rem;color:#8a8a8a;white-space:nowrap}
+.num{width:4.6rem;background:#0a0a0a;border:1px solid #2c2c2c;border-radius:.7rem;color:var(--on);font:700 1.5rem/1 var(--mono);text-align:center;padding:.55rem 0;outline:none;-webkit-user-select:text;user-select:text}
+.num:focus{border-color:var(--on)}
+.num:disabled{opacity:.45}
+.num::-webkit-inner-spin-button{opacity:1;height:1.6rem}
+.edit{display:flex;align-items:center;gap:.45rem}
+.spacer{flex:1}
+.sw{width:1.7rem;height:1.7rem;border-radius:50%;border:2px solid #0a0a0a;outline:1px solid #333;cursor:pointer}
+.sw.on{outline:2px solid #e8e8e8}
+.laps{font:600 1.05rem/1.5 var(--mono);color:#9a9a9a;white-space:nowrap;overflow:hidden}
+.laps b{color:var(--on);font-weight:700}
+.compact .panel{display:none}
+.head{display:flex;align-items:stretch;gap:.6rem}
+.head .tabs{flex:1}
+.hide{display:flex;align-items:center;gap:.4rem;color:#a8a8a8;font-size:1.05rem;padding:0 .9rem}
+.hide svg,.pill svg{width:1rem;height:1rem;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.bottom{display:flex;align-items:center;justify-content:space-between;margin-top:-.2rem;padding-right:2.6rem}
+.quit{padding:.45rem 1.1rem;font-size:1.05rem;color:#a8a8a8}
+.auto{display:flex;align-items:center;gap:.5rem;font-size:1.05rem;line-height:1.4rem;color:#8a8a8a;cursor:pointer}
+.auto input{width:1.2rem;height:1.2rem;accent-color:#8a8a8a;cursor:pointer}
+.pills,.grip2{display:none;opacity:0;transition:opacity .2s}
+.compact .pills{display:flex;gap:.6rem;position:absolute;left:50%;top:24.3rem;transform:translateX(-50%)}
+.pill{display:flex;align-items:center;gap:.5rem;height:2.5rem;padding:0 1.1rem;
+border:1px solid #333;border-radius:1.25rem;background:#161616;color:#cfcfcf;font:600 1.05rem/1 var(--ff);cursor:pointer;white-space:nowrap}
+.pill:hover{background:#242424}
+.compact .grip2{display:block}
+.compact.hover .pills{opacity:1}
+.compact.hover .grip2{opacity:.8}
+.grip{position:absolute;right:.5rem;bottom:.5rem;width:1.6rem;height:1.6rem;opacity:.55;pointer-events:none;
+background:linear-gradient(135deg,transparent 45%,#777 45% 52%,transparent 52% 64%,#777 64% 71%,transparent 71% 83%,#777 83% 90%,transparent 90%)}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs></svg>
+<div class="scene">
+<div class="clock" id="clock">
+<div class="shadow"></div>
+<div id="slabs" style="position:absolute;inset:0;transform-style:preserve-3d"></div>
+<div class="foot" style="left:8rem"></div><div class="foot" style="right:8rem"></div>
+<div class="knob hit" id="knob" title="Start / pause"><div class="side"></div><div class="cap"></div></div>
+<div class="face">
+<div class="screen" id="screen">
+<div class="left"><div class="ind" id="L1">AM</div><div class="ind" id="L2">PM</div><div class="dots" id="dots"></div></div>
+<div class="digits" id="digits"></div>
+<div class="right"><div class="mini" id="mini"></div><div class="ind" id="R1"></div></div>
+<div class="bar" id="bar"><b></b></div>
+</div>
+</div>
+</div>
+</div>
+<div class="panel">
+<div class="head">
+<div class="tabs hit">
+<button data-mode="clock">Clock</button><button data-mode="focus">Focus</button><button data-mode="timer">Timer</button><button data-mode="stopwatch">Stopwatch</button>
+</div>
+<button class="btn hide hit" id="hideBtn" title="Hide the controls (H)"><svg viewBox="0 0 12 12"><path d="M2 8l4-4 4 4"/></svg>Hide</button>
+</div>
+<div class="row">
+<button class="btn hit" id="resetBtn">Reset</button>
+<button class="btn go hit" id="playBtn">Start</button>
+<button class="btn hit" id="sideBtn">Skip</button>
+</div>
+<div class="row" id="opts"></div>
+<div class="bottom"><label class="auto hit"><input type="checkbox" id="autoHide">Auto-hide on start</label>
+<button class="btn quit hit" id="quitBtn" title="Quit Focus Clock (Cmd+Q, or Ctrl+Option+Cmd+Q from any app)">Quit</button></div>
+<div class="grip"></div>
+</div>
+<div class="pills"><button class="pill hit" id="showBtn" title="Show the controls (H)"><svg viewBox="0 0 12 12"><path d="M2 4l4 4 4-4"/></svg>Show controls</button><button class="pill hit" id="quitBtn2" title="Quit Focus Clock (Cmd+Q, or Ctrl+Option+Cmd+Q from any app)">Quit</button></div>
+<div class="grip grip2"></div>
+<script>
+(() => {
+"use strict";
+const $ = s => document.querySelector(s);
+const pad = n => String(n).padStart(2, "0");
+const dayKey = (d = new Date()) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+const NATIVE = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.orb);
+const post = m => { if (NATIVE) try { window.webkit.messageHandlers.orb.postMessage(m); } catch (e) {} };
+if (!NATIVE) document.documentElement.classList.add("preview");
+const THEMES = { white:"#f3f0e8", red:"#ff3b2f", amber:"#ffa726", green:"#3ee06a", blue:"#4aa3ff" };
+let saved = window.__ORB_SAVED;
+if (!saved) { try { saved = JSON.parse(localStorage.getItem("orbw") || "null"); } catch (e) {} }
+const S = Object.assign({ theme:"white", mode:"clock", focus:25, short:5, long:15, every:4, timerSecs:600, h24:false, hidden:false, autoHide:true, live:null, stats:{} }, saved || {});
+if (!THEMES[S.theme]) S.theme = "white";
+if (!(S.timerSecs > 0)) S.timerSecs = (S.timer || 10) * 60;
+let T = null;
+function persist() {
+if (T) S.live = { focus:{ ...T.focus }, timer:{ ...T.timer }, sw:{ acc:swNow(), at:Date.now(), running:T.sw.running, laps:T.sw.laps } };
+const keep = {}; Object.keys(S.stats).sort().slice(-35).forEach(k => keep[k] = S.stats[k]); S.stats = keep;
+const s = JSON.stringify(S);
+if (NATIVE) post({ type:"save", state:s }); else try { localStorage.setItem("orbw", s); } catch (e) {}
+}
+(() => { const n = 16, box = $("#slabs");
+for (let i = n; i >= 1; i--) { const d = document.createElement("div"); d.className = "slab" + (i < 4 ? " edge" : ""); d.style.transform = `translateZ(${-(i / n) * 3.6}rem)`; box.appendChild(d); } })();
+const G = 1.6;
+const H = (y, x1, x2) => `${x1 + G},${y} ${x1 + 4.5 + G},${y - 4.5} ${x2 - 4.5 - G},${y - 4.5} ${x2 - G},${y} ${x2 - 4.5 - G},${y + 4.5} ${x1 + 4.5 + G},${y + 4.5}`;
+const V = (x, y1, y2) => `${x},${y1 + G} ${x + 4.5},${y1 + 4.5 + G} ${x + 4.5},${y2 - 4.5 - G} ${x},${y2 - G} ${x - 4.5},${y2 - 4.5 - G} ${x - 4.5},${y1 + 4.5 + G}`;
+const SEGS = { a:H(8, 8, 52), b:V(52, 8, 50), c:V(52, 50, 92), d:H(92, 8, 52), e:V(8, 50, 92), f:V(8, 8, 50), g:H(50, 8, 52) };
+const MAP = { "0":"abcdef", "1":"bc", "2":"abged", "3":"abgcd", "4":"fgbc", "5":"afgcd", "6":"afgedc", "7":"abc", "8":"abcdefg", "9":"abcdfg", "-":"g", " ":"" };
+function makeDigit(cls) {
+const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
+svg.setAttribute("viewBox", "-2 -2 64 104"); svg.setAttribute("class", cls);
+const gg = document.createElementNS(ns, "g"); gg.setAttribute("transform", "translate(5 0) skewX(-6)");
+const p = {};
+for (const k in SEGS) { const el = document.createElementNS(ns, "polygon"); el.setAttribute("points", SEGS[k]); el.setAttribute("class", "seg"); gg.appendChild(el); p[k] = el; }
+svg.appendChild(gg);
+svg.set = ch => { if (ch === svg.v) return; svg.v = ch; const on = MAP[ch] || ""; for (const k in p) p[k].classList.toggle("on", on.includes(k)); };
+return svg;
+}
+const big = [], mini = [];
+for (let i = 0; i < 4; i++) {
+if (i === 2) { const c = document.createElement("div"); c.className = "colon"; c.innerHTML = "<i></i><i></i>"; $("#digits").appendChild(c); }
+const d = makeDigit("d"); big.push(d); $("#digits").appendChild(d);
+}
+for (let i = 0; i < 2; i++) { const d = makeDigit("m"); mini.push(d); $("#mini").appendChild(d); }
+const showBig = s => [...s].forEach((c, i) => big[i].set(c));
+const showMini = s => [...s].forEach((c, i) => mini[i].set(c));
+const phaseLen = p => S[p] * 60e3;
+T = {
+focus: { id:"focus", phase:"focus", total:phaseLen("focus"), left:phaseLen("focus"), endAt:0, running:false, count:0 },
+timer: { id:"timer", total:S.timerSecs * 1e3, left:S.timerSecs * 1e3, endAt:0, running:false },
+sw:    { start:0, acc:0, running:false, laps:[] }
+};
+// Pick up timers that were running or paused when the app last quit.
+if (S.live) {
+for (const id of ["focus", "timer"]) {
+const o = S.live[id]; if (!o || !(o.total > 0)) continue;
+Object.assign(T[id], o);
+if (o.running && o.endAt <= Date.now()) Object.assign(T[id], { running:false, left:o.total });
+}
+const w = S.live.sw; if (w) T.sw = { start:performance.now(), acc:w.acc + (w.running ? Date.now() - w.at : 0), running:w.running, laps:w.laps || [] };
+}
+let mode = S.mode, flashUntil = 0;
+let ac;
+function beep() {
+try {
+ac ||= new (window.AudioContext || window.webkitAudioContext)();
+for (let r = 0; r < 4; r++) [0, .14].forEach(o => {
+const t = ac.currentTime + r * .6 + o, osc = ac.createOscillator(), g = ac.createGain();
+osc.type = "square"; osc.frequency.value = 2048;
+g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.05, t + .01); g.gain.setValueAtTime(.05, t + .09); g.gain.linearRampToValueAtTime(0, t + .1);
+osc.connect(g).connect(ac.destination); osc.start(t); osc.stop(t + .12);
+});
+} catch (e) {}
+}
+const fmtLen = ms => { const s = Math.round(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + "h " : "") + (m ? m + "m " : "") + (x ? x + "s" : "").trim() || "0s"; };
+function start(t, text) { if (t.left <= 0) t.left = t.total; t.endAt = Date.now() + t.left; t.running = true; flashUntil = 0; post({ type:"schedule", id:t.id, at:t.endAt, text }); }
+function pause(t) { t.left = Math.max(0, t.endAt - Date.now()); t.running = false; post({ type:"cancel", id:t.id }); }
+function stop(t) { t.running = false; post({ type:"cancel", id:t.id }); }
+const endText = () => { const f = T.focus; return f.phase === "focus" ? ((f.count + 1) % S.every === 0 ? "Great work! Time for a long break." : "Focus session done. Take a short break.") : "Break's over. Time to focus."; };
+function ring() { flashUntil = Date.now() + 8000; if (!NATIVE) beep(); }
+function focusDone(natural) {
+const f = T.focus;
+if (f.phase === "focus") {
+if (natural) { const k = dayKey(); S.stats[k] ||= { min:0, ses:0 }; S.stats[k].min += f.total / 60e3; S.stats[k].ses++; persist(); }
+f.count++; f.phase = f.count % S.every === 0 ? "long" : "short";
+} else f.phase = "focus";
+f.total = f.left = phaseLen(f.phase); f.running = false;
+persist();
+if (natural) ring();
+render();
+}
+function timerDone() { const t = T.timer; t.running = false; t.left = t.total; persist(); ring(); render(); }
+const swNow = () => T.sw.acc + (T.sw.running ? performance.now() - T.sw.start : 0);
+const fmtSw = ms => { const c = Math.floor(ms / 10); return pad(Math.floor(c / 6000)) + ":" + pad(Math.floor(c / 100) % 60) + "." + pad(c % 100); };
+let knobPos = 0;
+function playPause() {
+knobPos += .6; $("#knob").style.setProperty("--kp", knobPos + "rem"); flashUntil = 0;
+if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+if (mode === "clock") { setMode("focus"); return; }
+if (mode === "stopwatch") { const s = T.sw; if (s.running) { s.acc += performance.now() - s.start; s.running = false; } else { s.start = performance.now(); s.running = true; } }
+else if (mode === "focus") { const f = T.focus; f.running ? pause(f) : start(f, endText()); }
+else { const t = T.timer; t.running ? pause(t) : start(t, "Your " + fmtLen(t.total) + " timer is done."); }
+persist(); render();
+const on = mode === "stopwatch" ? T.sw.running : T[mode].running;
+if (on) armAutoHide(); else cancelAutoHide();
+}
+function reset() {
+flashUntil = 0;
+if (mode === "focus") { const f = T.focus; stop(f); f.total = f.left = phaseLen(f.phase); }
+else if (mode === "timer") { const t = T.timer; stop(t); t.left = t.total; }
+else if (mode === "stopwatch") T.sw = { start:0, acc:0, running:false, laps:[] };
+persist(); render();
+}
+function side() {
+if (mode === "focus") { stop(T.focus); focusDone(false); }
+else if (mode === "stopwatch") { const s = T.sw; if (!s.running) return; const now = swNow(), prev = s.laps.length ? s.laps[0].at : 0; s.laps.unshift({ at:now, d:now - prev }); persist(); render(); }
+else if (mode === "timer") { T.timer.left = T.timer.total; stop(T.timer); persist(); render(); }
+else { S.h24 = !S.h24; persist(); render(); }
+}
+function setMode(m) { mode = m; S.mode = m; flashUntil = 0; persist(); render(); }
+$("#knob").onclick = playPause; $("#playBtn").onclick = playPause; $("#resetBtn").onclick = reset; $("#sideBtn").onclick = side;
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => setMode(b.dataset.mode));
+$("#digits").addEventListener("click", () => { flashUntil = 0; });
+document.addEventListener("keydown", e => {
+if (e.key.toLowerCase() === "h" && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); if (!e.repeat) setControls(S.hidden); return; }
+panelUsed();
+if (e.target.tagName === "INPUT") { if (e.key === "Enter") e.target.blur(); return; }
+const k = e.key.toLowerCase();
+if (k === " ") { e.preventDefault(); playPause(); } else if (k === "r") reset();
+else if ("1234".includes(k) && k.length === 1) setMode(["clock", "focus", "timer", "stopwatch"][+k - 1]);
+});
+function applyTheme() { document.documentElement.dataset.theme = S.theme; }
+window.orbSetTheme = n => { if (THEMES[n]) { S.theme = n; persist(); applyTheme(); render(); } };
+// ---- hiding the controls
+const root = document.documentElement;
+let hideTimer = 0;
+function cancelAutoHide() { clearTimeout(hideTimer); hideTimer = 0; }
+// Hides 1.5 s after Start. Moving, clicking or typing on the panel restarts the wait, so it never vanishes mid-use.
+function armAutoHide() { cancelAutoHide(); if (S.autoHide && !S.hidden) hideTimer = setTimeout(() => setControls(false), 1500); }
+const panelUsed = () => { if (hideTimer) armAutoHide(); };
+function applyControls() { root.classList.toggle("compact", S.hidden); post({ type:"compact", on:S.hidden }); hitSig = ""; reportHits(); }
+function setControls(show) {
+cancelAutoHide();
+if (S.hidden === !show) return;
+if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+S.hidden = !show; persist(); applyControls();
+}
+window.orbSetControls = setControls;
+// The app reports the pointer (inside the widget or not, and where); a browser preview uses its own events.
+window.orbPointer = (inside, x, y) => {
+root.classList.toggle("hover", inside);
+if (inside && !S.hidden && y >= $(".panel").getBoundingClientRect().top) panelUsed();
+};
+if (!NATIVE) { addEventListener("pointermove", e => window.orbPointer(true, e.clientX, e.clientY)); root.addEventListener("pointerleave", () => window.orbPointer(false)); }
+$("#hideBtn").onclick = () => setControls(false);
+$("#showBtn").onclick = () => setControls(true);
+$("#quitBtn").onclick = $("#quitBtn2").onclick = () => { persist(); post({ type:"quit" }); };
+// No browser menu (Reload, ...) on the controls; right-clicking the clock opens the app's own menu.
+document.addEventListener("contextmenu", e => { if (e.target.tagName !== "INPUT") e.preventDefault(); });
+$("#autoHide").checked = S.autoHide;
+$("#autoHide").onchange = e => { S.autoHide = e.target.checked; if (!S.autoHide) cancelAutoHide(); persist(); };
+const opts = $("#opts");
+function numInput(val, min, max, onSet, disabled) {
+const i = document.createElement("input");
+i.type = "number"; i.className = "num hit"; i.min = min; i.max = max; i.value = val; i.disabled = !!disabled;
+const commit = () => { let v = Math.round(+i.value); if (isNaN(v)) v = +i.defaultValue; v = Math.max(min, Math.min(max, v)); i.value = v; onSet(v); };
+i.addEventListener("change", commit);
+i.addEventListener("focus", () => setTimeout(() => i.select(), 0));
+return i;
+}
+const span = (t, c = "lbl") => { const s = document.createElement("span"); s.className = c; s.textContent = t; return s; };
+function btn(t, fn, cls = "btn small hit") { const b = document.createElement("button"); b.className = cls; b.textContent = t; b.onclick = fn; return b; }
+function swatches() {
+const w = document.createElement("div"); w.className = "edit";
+Object.entries(THEMES).forEach(([k, c]) => { const s = document.createElement("div"); s.className = "sw hit" + (S.theme === k ? " on" : ""); s.style.background = c; s.title = k; s.onclick = () => window.orbSetTheme(k); w.appendChild(s); });
+return w;
+}
+function render() {
+document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
+const play = $("#playBtn"), side = $("#sideBtn"), rst = $("#resetBtn");
+const running = mode === "stopwatch" ? T.sw.running : mode === "focus" ? T.focus.running : mode === "timer" ? T.timer.running : false;
+lastRunning = running; // already drawn here: a second redraw from paint() would wipe a field being edited
+play.textContent = mode === "clock" ? "Start focusing" : running ? "Pause" : "Start";
+rst.disabled = mode === "clock";
+side.textContent = { clock:S.h24 ? "12-hour" : "24-hour", focus:"Skip", timer:"Clear", stopwatch:"Lap" }[mode];
+side.disabled = mode === "stopwatch" && !T.sw.running;
+opts.innerHTML = "";
+if (mode === "clock") {
+const d = S.stats[dayKey()] || { min:0, ses:0 }, m = Math.round(d.min);
+opts.append(span("Today: " + (m >= 60 ? Math.floor(m / 60) + "h " + m % 60 + "m" : m + "m") + " focused, " + d.ses + " sessions"), Object.assign(document.createElement("div"), { className:"spacer" }), swatches());
+} else if (mode === "focus") {
+const f = T.focus, dis = f.running;
+const mk = (key, label) => { const w = document.createElement("div"); w.className = "edit";
+w.append(span(label), numInput(S[key], 1, 240, v => { S[key] = v; persist(); if (!f.running && f.phase === key) { f.total = f.left = phaseLen(key); } }, dis)); return w; };
+opts.append(mk("focus", "Focus"), mk("short", "Break"), mk("long", "Long"), span("min"));
+} else if (mode === "timer") {
+const t = T.timer, dis = t.running, s = Math.round(t.total / 1000);
+const setFrom = () => { const v = (+hI.value || 0) * 3600 + (+mI.value || 0) * 60 + (+sI.value || 0); if (v > 0) { S.timerSecs = v; t.total = t.left = v * 1000; persist(); } };
+const hI = numInput(Math.floor(s / 3600), 0, 23, setFrom, dis), mI = numInput(Math.floor(s / 60) % 60, 0, 59, setFrom, dis), sI = numInput(s % 60, 0, 59, setFrom, dis);
+const w = document.createElement("div"); w.className = "edit"; w.append(hI, span("h"), mI, span("m"), sI, span("s"));
+opts.append(w, Object.assign(document.createElement("div"), { className:"spacer" }));
+[5, 15, 30].forEach(m => opts.append(btn(m + "m", () => { if (t.running) return; S.timerSecs = m * 60; t.total = t.left = m * 60e3; persist(); render(); })));
+} else {
+const s = T.sw, l = document.createElement("div"); l.className = "laps";
+l.innerHTML = s.laps.length ? s.laps.slice(0, 3).map((x, i) => `Lap ${s.laps.length - i} <b>${fmtSw(x.d)}</b>`).join(" &nbsp; ") : "Press Lap while running to record laps";
+opts.append(l);
+}
+reportHits();
+}
+const clock = $("#clock"), screen = $("#screen"), dots = $("#dots"), bar = $("#bar"), barB = bar.firstElementChild;
+const L1 = $("#L1"), L2 = $("#L2"), R1 = $("#R1");
+const setInd = (el, text, on) => { if (el.textContent !== text) el.textContent = text; el.classList.toggle("on", on); };
+let dotSig = "";
+function setDots(n, filled) { const sig = n + "/" + filled; if (sig === dotSig) return; dotSig = sig; dots.innerHTML = Array.from({ length:n }, (_, i) => `<i class="${i < filled ? "on" : ""}"></i>`).join(""); }
+function split(secs) { const h = Math.floor(secs / 3600), m = Math.floor(secs / 60) % 60, s = secs % 60; return h ? [pad(h) + pad(m), pad(s)] : [pad(m) + pad(s), null]; }
+let lastRunning = null;
+function paint() {
+const now = new Date();
+let running = false, prog = null;
+if (mode === "clock") {
+let h = now.getHours(); const pm = h >= 12;
+if (!S.h24) h = h % 12 || 12;
+showBig((h < 10 && !S.h24 ? " " + h : pad(h)) + pad(now.getMinutes())); showMini(pad(now.getSeconds()));
+setInd(L1, "AM", !S.h24 && !pm); setInd(L2, "PM", !S.h24 && pm); setInd(R1, "CLOCK", true); setDots(0, 0); running = true;
+} else if (mode === "stopwatch") {
+const ms = swNow(), [b, m] = split(Math.floor(ms / 1000));
+showBig(b); showMini(m ?? pad(Math.floor(ms / 10) % 100));
+setInd(L1, "RUN", T.sw.running); setInd(L2, "LAP " + (T.sw.laps.length || ""), T.sw.laps.length > 0); setInd(R1, "STOPW", true);
+setDots(0, 0); running = T.sw.running; prog = (ms % 60000) / 60000;
+} else {
+const t = mode === "focus" ? T.focus : T.timer;
+const left = t.running ? Math.max(0, t.endAt - Date.now()) : t.left, [b, m] = split(Math.ceil(left / 1000));
+showBig(b); showMini(m ?? "  "); running = t.running; prog = t.total ? left / t.total : 0;
+if (mode === "focus") { setInd(L1, "FOCUS", t.phase === "focus"); setInd(L2, t.phase === "long" ? "LONG" : "BREAK", t.phase !== "focus"); setDots(S.every, t.count % S.every); setInd(R1, "FOCUS", true); }
+else { setInd(L1, "SET", !t.running && t.left === t.total); setInd(L2, "RUN", t.running); setDots(0, 0); setInd(R1, "TIMER", true); }
+}
+clock.classList.toggle("running", running && mode !== "clock");
+screen.classList.toggle("blink", running);
+screen.classList.toggle("flash", Date.now() < flashUntil);
+bar.classList.toggle("show", prog !== null);
+if (prog !== null) barB.style.width = (prog * 100).toFixed(2) + "%";
+if (running !== lastRunning && mode !== "clock") { lastRunning = running; render(); }
+}
+let hitSig = "";
+function reportHits() {
+if (!NATIVE) return;
+const rects = [...document.querySelectorAll(".hit, .tabs button, .btn, .num")].map(el => { const r = el.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; }).filter(r => r[2] > 0);
+const sig = JSON.stringify(rects); if (sig === hitSig) return; hitSig = sig;
+post({ type:"hits", rects });
+}
+addEventListener("resize", () => { hitSig = ""; reportHits(); });
+function check() {
+if (T.focus.running && Date.now() >= T.focus.endAt) focusDone(true);
+if (T.timer.running && Date.now() >= T.timer.endAt) timerDone();
+}
+(function frame() { check(); paint(); requestAnimationFrame(frame); })();
+setInterval(() => { check(); if (document.hidden) paint(); reportHits(); }, 700);
+applyTheme(); applyControls(); render(); paint();
+// Re-arm the app's alarms for timers carried over from the last run.
+if (T.focus.running) post({ type:"schedule", id:"focus", at:T.focus.endAt, text:endText() });
+if (T.timer.running) post({ type:"schedule", id:"timer", at:T.timer.endAt, text:"Your " + fmtLen(T.timer.total) + " timer is done." });
+window.__orbTest = { T, S, setMode, timerDone, render };
+})();
+</script>
+</body>
+</html>
