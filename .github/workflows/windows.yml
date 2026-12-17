@@ -1,0 +1,115 @@
+# Builds the Windows app on a real Windows machine, installs it, tests it, and publishes it when a version tag is pushed.
+name: Windows
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: ["windows/**", "widget.html", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: windows/package-lock.json
+
+      - name: Check that the tag matches the app version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          if ("v$v" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME does not match version $v in package.json" }
+
+      - run: npm ci
+      - run: npm run dist
+
+      - name: Test the portable app
+        shell: pwsh
+        run: |
+          $env:FOCUS_CLOCK_SMOKE_OUT = "$PWD\smoke-out\portable"
+          $exe = (Get-Item dist\FocusClock-Portable-*.exe).FullName
+          Start-Process $exe -ArgumentList '--smoke-test' -Wait
+          $r = Get-Content "$env:FOCUS_CLOCK_SMOKE_OUT\result.json" -Raw | ConvertFrom-Json
+          $r.checks | ForEach-Object { "$(if ($_.ok) {'ok  '} else {'FAIL'}) $($_.name)  $($_.info | ConvertTo-Json -Compress -Depth 5)" }
+          if (-not $r.ok) { throw 'The portable app failed its test' }
+
+      - name: Install, test and uninstall
+        shell: pwsh
+        run: |
+          $setup = (Get-Item dist\FocusClock-Setup-*.exe).FullName
+          Start-Process $setup -ArgumentList '/S' -Wait
+          $key = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -like 'Focus Clock*'
+          if (-not $key) { throw 'Not listed under installed apps' }
+          $desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Focus Clock.lnk'
+          $start = Join-Path ([Environment]::GetFolderPath('Programs')) 'Focus Clock.lnk'
+          foreach ($f in $desktop, $start) { if (Test-Path $f) { "ok   $f" } else { throw "Missing shortcut: $f" } }
+          $exe = (New-Object -ComObject WScript.Shell).CreateShortcut($desktop).TargetPath
+          "ok   Desktop shortcut opens $exe"
+          $env:FOCUS_CLOCK_SMOKE_OUT = "$PWD\smoke-out\installed"
+          Start-Process $exe -ArgumentList '--smoke-test' -Wait
+          $r = Get-Content "$env:FOCUS_CLOCK_SMOKE_OUT\result.json" -Raw | ConvertFrom-Json
+          $r.checks | ForEach-Object { "$(if ($_.ok) {'ok  '} else {'FAIL'}) $($_.name)  $($_.info | ConvertTo-Json -Compress -Depth 5)" }
+          if (-not $r.ok) { throw 'The installed app failed its test' }
+          # Opening it twice must leave one clock running.
+          Start-Process $exe; Start-Sleep 6
+          $one = @(Get-Process 'Focus Clock').Count
+          Start-Process $exe; Start-Sleep 6
+          $two = @(Get-Process 'Focus Clock').Count
+          if ($one -lt 1 -or $two -ne $one) { throw "Opening twice: $one processes, then $two" }
+          "ok   opening it twice keeps one clock"
+          Get-Process 'Focus Clock' | Stop-Process -Force; Start-Sleep 2
+          $un = Get-ChildItem (Split-Path $exe) -Filter 'Uninstall*.exe' | Select-Object -First 1
+          Start-Process $un.FullName -ArgumentList '/S' -Wait; Start-Sleep 8
+          if ((Test-Path $exe) -or (Test-Path $desktop)) { throw 'Uninstall left files behind' }
+          "ok   uninstall"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: test-results
+          path: windows/smoke-out
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: FocusClock-Windows
+          path: windows/dist/FocusClock-*.exe
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: FocusClock-Windows
+          path: files
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        with:
+          name: Focus Clock ${{ github.ref_name }}
+          files: files/*.exe
+          fail_on_unmatched_files: true
+          body: |
+            **Windows 10 or 11 (64-bit)**
+
+            - **FocusClock-Setup** installs the app and adds a Desktop shortcut. This is the one most people want.
+            - **FocusClock-Portable** runs without installing.
+
+            If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. The app isn't code-signed.
+
+            On a Mac, follow the [macOS steps](https://github.com/onichan-27/focus-clock#install-on-a-mac) instead.

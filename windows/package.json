@@ -1,0 +1,39 @@
+{
+  "name": "focus-clock",
+  "productName": "Focus Clock",
+  "version": "1.0.0",
+  "description": "A black 3D desk clock with a focus timer, countdown and stopwatch.",
+  "author": "onichan-27",
+  "license": "MIT",
+  "private": true,
+  "homepage": "https://github.com/onichan-27/focus-clock",
+  "repository": { "type": "git", "url": "https://github.com/onichan-27/focus-clock.git" },
+  "main": "main.js",
+  "scripts": {
+    "copy-page": "node -e \"require('fs').copyFileSync('../widget.html','widget.html')\"",
+    "start": "npm run copy-page && electron .",
+    "smoke-test": "npm run copy-page && electron . --smoke-test",
+    "dist": "npm run copy-page && electron-builder --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.focusorb.widget",
+    "files": ["main.js", "preload.js", "smoke-test.js", "widget.html", "icon.png"],
+    "electronLanguages": ["en-US"],
+    "win": { "icon": "icon.png", "target": ["nsis", "portable"] },
+    "nsis": {
+      "artifactName": "FocusClock-Setup-${version}.${ext}",
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Focus Clock"
+    },
+    "portable": { "artifactName": "FocusClock-Portable-${version}.${ext}" }
+  }
+}
